@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rcalicdan\Serializer\Interfaces;
 
 use Rcalicdan\Serializer\Exceptions\SerializationException;
@@ -18,14 +20,24 @@ interface CallbackSerializerInterface
     public function canSerialize(mixed $callback): bool;
 
     /**
-     * Serialize a callback to PHP code string
+     * Serialize a callback to a storable format
      *
      * @param  mixed  $callback  The callback to serialize
-     * @return string PHP code that recreates the callback
+     * @return string Serialized representation
      *
      * @throws SerializationException If serialization fails
      */
     public function serialize(mixed $callback): string;
+
+    /**
+     * Unserialize a callback from its stored format
+     *
+     * @param  string  $serialized  The serialized callback
+     * @return mixed The reconstructed callback
+     *
+     * @throws SerializationException If unserialization fails
+     */
+    public function unserialize(string $serialized): mixed;
 
     /**
      * Get the priority of this serializer (higher = preferred)

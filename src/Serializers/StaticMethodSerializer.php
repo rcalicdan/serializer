@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rcalicdan\Serializer\Serializers;
 
 use Rcalicdan\Serializer\Exceptions\SerializationException;
 use Rcalicdan\Serializer\Interfaces\CallbackSerializerInterface;
 
-/**
- * Serializes static method callbacks
- */
 class StaticMethodSerializer implements CallbackSerializerInterface
 {
+    /**
+     * {@inheritDoc}
+     */
     public function canSerialize(mixed $callback): bool
     {
         if (! \is_array($callback) || \count($callback) !== 2) {
@@ -24,6 +26,9 @@ class StaticMethodSerializer implements CallbackSerializerInterface
                method_exists($class, $method);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     public function serialize(mixed $callback): string
     {
         if (! $this->canSerialize($callback)) {
@@ -32,7 +37,27 @@ class StaticMethodSerializer implements CallbackSerializerInterface
 
         [$class, $method] = $callback;
 
-        return "[{$class}::class, '{$method}']";
+        return "{$class}::{$method}";
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function unserialize(string $serialized): mixed
+    {
+        $parts = explode('::', $serialized);
+
+        if (\count($parts) !== 2) {
+            throw new SerializationException('Invalid serialized static method format');
+        }
+
+        [$class, $method] = $parts;
+
+        if (! class_exists($class) || ! method_exists($class, $method)) {
+            throw new SerializationException("Static method {$class}::{$method} does not exist");
+        }
+
+        return [$class, $method];
     }
 
     public function getPriority(): int

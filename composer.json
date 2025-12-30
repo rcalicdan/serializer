@@ -16,15 +16,18 @@
     "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
+        "php": "^8.3",
         "opis/closure": "^4.0"
     },
     "require-dev": {
         "pestphp/pest": "^4.0",
-        "laravel/pint": "^1.0"
+        "laravel/pint": "^1.0",
+        "phpstan/phpstan": "^2.1"
     },
     "scripts": {
         "test": "vendor/bin/pest",
-        "format": "vendor/bin/pint"
+        "format": "vendor/bin/pint",
+        "analyze": "vendor/bin/phpstan analyse"
     },
     "config": {
         "allow-plugins": {

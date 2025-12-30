@@ -1,15 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rcalicdan\Serializer\Serializers;
 
 use Rcalicdan\Serializer\Exceptions\SerializationException;
 use Rcalicdan\Serializer\Interfaces\CallbackSerializerInterface;
 
-/**
- * Serializes instance method callbacks
- */
+use function Opis\Closure\serialize as opisSerialize;
+use function Opis\Closure\unserialize as opisUnserialize;
+
 class InstanceMethodSerializer implements CallbackSerializerInterface
 {
+    /**
+     * {@inheritDoc}
+     */
     public function canSerialize(mixed $callback): bool
     {
         if (! \is_array($callback) || \count($callback) !== 2) {
@@ -23,27 +28,37 @@ class InstanceMethodSerializer implements CallbackSerializerInterface
             method_exists($object, $method);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     public function serialize(mixed $callback): string
     {
         if (! $this->canSerialize($callback)) {
-            throw new SerializationException('Cannot serialize instance method callback - requires opis/closure');
+            throw new SerializationException('Cannot serialize instance method callback');
         }
 
-        [$object, $method] = $callback;
-
         try {
-            $serializedObject = serialize($object);
-
-            return \sprintf(
-                '[unserialize(%s), %s]',
-                var_export($serializedObject, true),
-                var_export($method, true)
-            );
+            return opisSerialize($callback);
         } catch (\Throwable $e) {
             throw new SerializationException('Failed to serialize object instance: '.$e->getMessage(), $e);
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    public function unserialize(string $serialized): mixed
+    {
+        try {
+            return opisUnserialize($serialized);
+        } catch (\Throwable $e) {
+            throw new SerializationException('Failed to unserialize instance method: '.$e->getMessage(), $e);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function getPriority(): int
     {
         return 70;

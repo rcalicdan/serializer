@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Rcalicdan\Serializer\CallbackSerializationManager;
 use Rcalicdan\Serializer\Interfaces\CallbackSerializerInterface;
 use Tests\Fixtures\TestCallbacks;
@@ -7,7 +9,7 @@ use Tests\Fixtures\TestClass;
 
 describe('CallbackSerializationManager', function () {
     it('registers default serializers', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $info = $manager->getSerializerInfo();
 
         expect($info)->toBeArray();
@@ -18,12 +20,12 @@ describe('CallbackSerializationManager', function () {
         expect($names)->toContain('StaticMethodSerializer');
         expect($names)->toContain('InstanceMethodSerializer');
         expect($names)->toContain('ClosureSerializer');
+        expect($names)->toContain('AnonymousClassSerializer');
         expect($names)->toContain('InvokableObjectSerializer');
-        expect($names)->toContain('FallbackClosureSerializer');
     });
 
     it('sorts serializers by priority', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $info = $manager->getSerializerInfo();
         $priorities = array_column($info, 'priority');
 
@@ -33,9 +35,8 @@ describe('CallbackSerializationManager', function () {
     });
 
     it('can add custom serializers', function () {
-        $manager = new CallbackSerializationManager;
-        $customSerializer = new class implements CallbackSerializerInterface
-        {
+        $manager = new CallbackSerializationManager();
+        $customSerializer = new class () implements CallbackSerializerInterface {
             public function canSerialize(mixed $callback): bool
             {
                 return false;
@@ -44,6 +45,11 @@ describe('CallbackSerializationManager', function () {
             public function serialize(mixed $callback): string
             {
                 return '';
+            }
+
+            public function unserialize(string $serialized): mixed
+            {
+                return fn () => null;
             }
 
             public function getPriority(): int
@@ -59,14 +65,24 @@ describe('CallbackSerializationManager', function () {
     });
 
     it('serializes string function callbacks', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $result = $manager->serializeCallback('strlen');
 
-        expect($result)->toBe("'strlen'");
+        expect($result)->toBe('strlen');
+    });
+
+    it('unserializes string function callbacks', function () {
+        $manager = new CallbackSerializationManager();
+        $serialized = $manager->serializeCallback('strlen');
+        $callback = $manager->unserializeCallback($serialized);
+
+        expect($callback)->toBe('strlen');
+        expect(is_callable($callback))->toBeTrue();
+        expect($callback('test'))->toBe(4);
     });
 
     it('serializes static method callbacks', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $callbacks = TestCallbacks::getAll();
         $result = $manager->serializeCallback($callbacks['static_method']);
 
@@ -74,8 +90,20 @@ describe('CallbackSerializationManager', function () {
         expect($result)->toContain('staticMethod');
     });
 
+    it('unserializes static method callbacks', function () {
+        $manager = new CallbackSerializationManager();
+        $callbacks = TestCallbacks::getAll();
+
+        $serialized = $manager->serializeCallback($callbacks['static_method']);
+        $callback = $manager->unserializeCallback($serialized);
+
+        expect($callback)->toBeArray();
+        expect(is_callable($callback))->toBeTrue();
+        expect($callback())->toBe('static');
+    });
+
     it('checks if callback can be serialized', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $callbacks = TestCallbacks::getAll();
 
         expect($manager->canSerializeCallback('strlen'))->toBeTrue();
@@ -83,31 +111,39 @@ describe('CallbackSerializationManager', function () {
     });
 
     it('serializes context data', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $context = ['key' => 'value'];
         $result = $manager->serializeContext($context);
 
         expect($result)->toBeString();
-        $restored = eval("return {$result};");
+    });
+
+    it('unserializes context data', function () {
+        $manager = new CallbackSerializationManager();
+        $context = ['key' => 'value', 'number' => 42];
+
+        $serialized = $manager->serializeContext($context);
+        $restored = $manager->unserializeContext($serialized);
+
         expect($restored)->toBe($context);
     });
 
     it('checks if context can be serialized', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
 
         expect($manager->canSerializeContext(['simple' => 'data']))->toBeTrue();
         expect($manager->canSerializeContext([]))->toBeTrue();
     });
 
     it('tries multiple serializers until one succeeds', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $result = $manager->serializeCallback('strlen');
 
-        expect($result)->toBe("'strlen'");
+        expect($result)->toBe('strlen');
     });
 
     it('provides serializer information', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $info = $manager->getSerializerInfo();
 
         expect($info)->toBeArray();
@@ -119,11 +155,10 @@ describe('CallbackSerializationManager', function () {
     });
 
     it('uses highest priority serializer first', function () {
-        $manager = new CallbackSerializationManager;
+        $manager = new CallbackSerializationManager();
         $highPriorityUsed = false;
 
-        $highPrioritySerializer = new class($highPriorityUsed) implements CallbackSerializerInterface
-        {
+        $highPrioritySerializer = new class ($highPriorityUsed) implements CallbackSerializerInterface {
             private $flag;
 
             public function __construct(&$flag)
@@ -140,7 +175,12 @@ describe('CallbackSerializationManager', function () {
             {
                 $this->flag = true;
 
-                return "'custom_strlen'";
+                return 'custom_strlen';
+            }
+
+            public function unserialize(string $serialized): mixed
+            {
+                return 'strlen';
             }
 
             public function getPriority(): int
@@ -152,7 +192,58 @@ describe('CallbackSerializationManager', function () {
         $manager->addSerializer($highPrioritySerializer);
         $result = $manager->serializeCallback('strlen');
 
-        expect($result)->toBe("'custom_strlen'");
+        expect($result)->toBe('custom_strlen');
         expect($highPriorityUsed)->toBeTrue();
+    });
+
+    it('can round-trip callbacks', function () {
+        $manager = new CallbackSerializationManager();
+        $callbacks = TestCallbacks::getAll();
+
+        // Test string function
+        $serialized = $manager->serializeCallback('strlen');
+        $unserialized = $manager->unserializeCallback($serialized);
+        expect($unserialized('test'))->toBe(4);
+
+        // Test static method
+        $serialized = $manager->serializeCallback($callbacks['static_method']);
+        $unserialized = $manager->unserializeCallback($serialized);
+        expect($unserialized())->toBe('static');
+    });
+
+    it('can round-trip context', function () {
+        $manager = new CallbackSerializationManager();
+        $original = [
+            'string' => 'value',
+            'number' => 42,
+            'nested' => ['key' => 'value'],
+        ];
+
+        $serialized = $manager->serializeContext($original);
+        $unserialized = $manager->unserializeContext($serialized);
+
+        expect($unserialized)->toBe($original);
+    });
+
+    it('serializes closures', function () {
+        $manager = new CallbackSerializationManager();
+        $closure = fn ($x) => $x * 2;
+
+        $serialized = $manager->serializeCallback($closure);
+        $unserialized = $manager->unserializeCallback($serialized);
+
+        expect($unserialized)->toBeInstanceOf(Closure::class);
+        expect($unserialized(5))->toBe(10);
+    });
+
+    it('serializes instance methods', function () {
+        $manager = new CallbackSerializationManager();
+        $callbacks = TestCallbacks::getAll();
+
+        $serialized = $manager->serializeCallback($callbacks['instance_method']);
+        $unserialized = $manager->unserializeCallback($serialized);
+
+        expect($unserialized)->toBeArray();
+        expect(is_callable($unserialized))->toBeTrue();
     });
 });

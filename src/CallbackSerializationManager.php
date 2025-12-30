@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Rcalicdan\Serializer;
 
 use Rcalicdan\Serializer\Exceptions\SerializationException;
@@ -7,7 +9,6 @@ use Rcalicdan\Serializer\Interfaces\CallbackSerializerInterface;
 use Rcalicdan\Serializer\Serializers\AnonymousClassSerializer;
 use Rcalicdan\Serializer\Serializers\ClosureSerializer;
 use Rcalicdan\Serializer\Serializers\ContextSerializer;
-use Rcalicdan\Serializer\Serializers\FallbackClosureSerializer;
 use Rcalicdan\Serializer\Serializers\InstanceMethodSerializer;
 use Rcalicdan\Serializer\Serializers\InvokableObjectSerializer;
 use Rcalicdan\Serializer\Serializers\StaticMethodSerializer;
@@ -30,7 +31,7 @@ class CallbackSerializationManager
 
     public function __construct()
     {
-        $this->contextSerializer = new ContextSerializer;
+        $this->contextSerializer = new ContextSerializer();
         $this->registerDefaultSerializers();
     }
 
@@ -39,13 +40,12 @@ class CallbackSerializationManager
      */
     private function registerDefaultSerializers(): void
     {
-        $this->addSerializer(new StringFunctionSerializer);
-        $this->addSerializer(new StaticMethodSerializer);
-        $this->addSerializer(new InstanceMethodSerializer);
-        $this->addSerializer(new ClosureSerializer);
-        $this->addSerializer(new AnonymousClassSerializer);
-        $this->addSerializer(new InvokableObjectSerializer);
-        $this->addSerializer(new FallbackClosureSerializer);
+        $this->addSerializer(new StringFunctionSerializer());
+        $this->addSerializer(new StaticMethodSerializer());
+        $this->addSerializer(new InstanceMethodSerializer());
+        $this->addSerializer(new ClosureSerializer());
+        $this->addSerializer(new AnonymousClassSerializer());
+        $this->addSerializer(new InvokableObjectSerializer());
     }
 
     /**
@@ -85,7 +85,7 @@ class CallbackSerializationManager
     /**
      * Serialize context data
      *
-     * @param  array  $context  The context data to serialize
+     * @param  array<string, mixed>  $context  The context data to serialize
      * @return string PHP code that recreates the context
      *
      * @throws SerializationException If serialization fails
@@ -115,7 +115,7 @@ class CallbackSerializationManager
     /**
      * Check if context can be serialized
      *
-     * @param  array  $context  The context to check
+     * @param  array<string, mixed>  $context  The context to check
      * @return bool True if context can be serialized
      */
     public function canSerializeContext(array $context): bool
@@ -126,14 +126,14 @@ class CallbackSerializationManager
     /**
      * Get information about available serializers
      *
-     * @return array Serializer information
+     * @return array<int, array{class: string, name: string, priority: int}> Serializer information
      */
     public function getSerializerInfo(): array
     {
         $info = [];
 
         foreach ($this->serializers as $serializer) {
-            $className = get_class($serializer);
+            $className = \get_class($serializer);
             $info[] = [
                 'class' => $className,
                 'name' => basename(str_replace('\\', '/', $className)),
@@ -142,6 +142,43 @@ class CallbackSerializationManager
         }
 
         return $info;
+    }
+
+    /**
+     * Unserialize a callback
+     *
+     * @param  string  $serialized  The serialized callback
+     * @return callable The reconstructed callback
+     *
+     * @throws SerializationException If no serializer can handle the serialized data
+     */
+    public function unserializeCallback(string $serialized): callable
+    {
+        foreach ($this->serializers as $serializer) {
+            try {
+                $callback = $serializer->unserialize($serialized);
+                if (is_callable($callback)) {
+                    return $callback;
+                }
+            } catch (\Throwable $e) {
+                continue;
+            }
+        }
+
+        throw new SerializationException('No serializer could unserialize the callback');
+    }
+
+    /**
+     * Unserialize context data
+     *
+     * @param  string  $serialized  The serialized context
+     * @return array<string, mixed> The reconstructed context
+     *
+     * @throws SerializationException If unserialization fails
+     */
+    public function unserializeContext(string $serialized): array
+    {
+        return $this->contextSerializer->unserialize($serialized);
     }
 
     /**
